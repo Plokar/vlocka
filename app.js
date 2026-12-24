@@ -47,13 +47,46 @@ function paint(viewer, level) {
     }
   }
 }
-const draw = (t) => paint(view, (arm, ring) => MODES[mode][1](t, arm, ring));
+// The gift box: LEDs are off while it is closed and come up as the lid opens.
+const box = document.getElementById('box');
+const boxReal = document.getElementById('boxreal');
+const openButton = document.getElementById('open');
+const LID = 1.4; // seconds of the "otevrit" animation
+let boxView = false, wantOpen = false, opened = 0, autoOpen = 0;
+
+const draw = (t) => paint(boxView ? box : view, (arm, ring) => MODES[mode][1](t, arm, ring) * (boxView ? opened : 1));
+const redraw = () => draw(reduced.matches ? (mode ? 0.45 : 0) : (performance.now() - start) / 1000);
+function setLid() {
+  box.currentTime = opened >= 1 ? 1.5 : opened * LID;
+}
+function setOpen(open) {
+  clearTimeout(autoOpen);
+  wantOpen = open;
+  openButton.textContent = open ? 'Zavřít krabičku' : 'Otevřít krabičku';
+  if (!box.loaded) return;
+  // keep the visitor's angle, move closer for the closed box
+  const o = box.getCameraOrbit();
+  box.cameraTarget = open ? '0m 0.024m -0.012m' : '0m 0.009m 0m';
+  box.cameraOrbit = `${o.theta}rad ${o.phi}rad ${open ? 92 : 76}%`;
+  if (reduced.matches) {
+    opened = open ? 1 : 0;
+    setLid();
+    redraw();
+  }
+}
 const full = () => [view, real].forEach((v) => paint(v, () => 1));
 
-let presenting = false;
+let presenting = false, before = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (presenting || reduced.matches || !view.loaded || now - last < 33) return;
+  const dt = Math.min((now - before) / 1000, 0.1);
+  before = now;
+  if (presenting || !(boxView ? box : view).loaded) return;
+  if (boxView && opened !== (wantOpen ? 1 : 0)) {
+    opened = wantOpen ? Math.min(1, opened + dt / LID) : Math.max(0, opened - dt / LID);
+    setLid();
+  }
+  if (reduced.matches || now - last < 33) return;
   last = now;
   draw((now - start) / 1000);
 }
@@ -68,10 +101,16 @@ document.getElementById('mode').addEventListener('click', () => {
 
 const ar = document.getElementById('ar');
 const hint = document.getElementById('hint');
+const big = document.getElementById('big');
+const small = document.getElementById('small');
+let can = null; // unknown until the first model has loaded
 const offer = () => {
-  const can = view.canActivateAR;
-  ar.hidden = !can;
-  hint.hidden = can;
+  if (view.loaded) can = view.canActivateAR;
+  ar.hidden = !can && !boxView;
+  hint.hidden = can !== false || boxView;
+  big.hidden = boxView;
+  openButton.hidden = !boxView;
+  small.hidden = !can;
 };
 view.addEventListener('load', () => {
   offer();
@@ -79,23 +118,60 @@ view.addEventListener('load', () => {
   draw(reduced.matches ? 0 : (performance.now() - start) / 1000);
 });
 
-for (const [id, viewer] of [['big', view], ['small', real]]) {
-  document.getElementById(id).addEventListener('click', () => {
+for (const button of [big, small]) {
+  button.addEventListener('click', () => {
+    const viewer = button === big ? view : boxView ? boxReal : real;
+    if (viewer === boxReal && !boxReal.loaded) return;
     presenting = true;
-    full(); // AR shows everything lit
-    viewer.classList.toggle('presenting', viewer === real);
+    full(); // AR shows everything lit (the box file for AR is authored open and lit)
+    viewer.classList.toggle('presenting', viewer !== view);
     viewer.activateAR();
   });
 }
+// The hidden AR models only need to load. Two models drawn at once share one canvas and flicker on some GPUs.
+for (const v of [real, boxReal]) v.addEventListener('load', () => v.classList.add('ready'));
 const done = () => {
-  if (/session-started|object-placed/.test(real.getAttribute('ar-status') ?? '')) return; // WebXR still running
+  if ([real, boxReal].some((v) => /session-started|object-placed/.test(v.getAttribute('ar-status') ?? ''))) return; // WebXR still running
   presenting = false;
   real.classList.remove('presenting');
+  boxReal.classList.remove('presenting');
 };
-for (const v of [view, real]) v.addEventListener('ar-status', (e) => { if (e.detail.status !== 'session-started' && e.detail.status !== 'object-placed') done(); });
+for (const v of [view, real, boxReal]) v.addEventListener('ar-status', (e) => { if (e.detail.status !== 'session-started' && e.detail.status !== 'object-placed') done(); });
 // Quick Look and Scene Viewer leave the page without an ar-status event.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) done(); });
 addEventListener('focus', done);
+
+box.addEventListener('load', async () => {
+  box.pause(); // the file rests open (that frames the camera); the page starts it closed
+  await box.updateComplete;
+  setLid();
+  redraw();
+  if (reduced.matches) setOpen(true);
+  else autoOpen = setTimeout(() => setOpen(true), 800);
+});
+openButton.addEventListener('click', () => setOpen(!wantOpen));
+
+const tabs = document.querySelectorAll('#switch button');
+for (const tab of tabs) {
+  tab.addEventListener('click', () => {
+    const next = tab.dataset.show === 'box';
+    if (next === boxView) return;
+    const actions = document.getElementById('actions');
+    actions.style.minHeight = next ? `${actions.offsetHeight}px` : ''; // no layout jump between the views
+    boxView = next;
+    for (const t of tabs) t.setAttribute('aria-pressed', String(t === tab));
+    view.classList.toggle('off', boxView);
+    box.classList.toggle('off', !boxView);
+    boxReal.classList.toggle('off', !boxView);
+    document.getElementById('caption').hidden = !boxView;
+    if (boxView && !box.getAttribute('src')) {
+      box.src = './krabicka.glb';
+      boxReal.src = './krabicka_ar.glb';
+    }
+    offer();
+    if ((boxView ? box : view).loaded) redraw();
+  });
+}
 
 const canvas = document.getElementById('snow');
 const ctx = canvas.getContext('2d');

@@ -20,10 +20,18 @@
   h1 { font: 400 clamp(27px, 8vw, 46px)/1.12 ui-serif, Georgia, "Times New Roman", serif; color: #fbf3df; text-wrap: balance; }
   header p { margin: 8px auto 0; max-width: 34em; color: #b9ccce; text-wrap: balance; }
   #stage { position: relative; flex: 1; min-height: 270px; margin: 4px -20px; }
-  model-viewer { position: absolute; inset: 0; width: 100%; height: 100%; --poster-color: transparent; --progress-bar-color: #e8c983;
+  model-viewer { position: absolute; inset: 40px 0 0; width: 100%; height: calc(100% - 40px); --poster-color: transparent; --progress-bar-color: #e8c983;
     --progress-bar-height: 2px; }
-  #real { opacity: 0; pointer-events: none; }
-  #real.presenting { opacity: 1; pointer-events: auto; z-index: 3; }
+  #real, #boxreal { opacity: 0; pointer-events: none; }
+  #real.ready:not(.presenting), #boxreal.ready:not(.presenting) { display: none; }
+  #real.presenting, #boxreal.presenting { opacity: 1; pointer-events: auto; z-index: 3; }
+  model-viewer.off { display: none; }
+  #switch { position: absolute; z-index: 2; top: 6px; left: 50%; transform: translateX(-50%); display: flex; padding: 3px; gap: 2px;
+    border: 1px solid #e8c98340; border-radius: 999px; background: #06171ecc; white-space: nowrap; }
+  #switch button { min-height: 34px; padding: 4px 18px; border: 0; background: none; color: #b9ccce; font-size: 14px; }
+  #switch button[aria-pressed="true"] { background: #f4dfa8; color: #1d1503; font-weight: 650; }
+  #caption { position: absolute; z-index: 1; bottom: 0; left: 0; right: 0; padding: 0 20px; font-size: 13px; color: #a9c0c4;
+    pointer-events: none; }
   [slot="ar-button"] { display: none; }
   button { font: inherit; cursor: pointer; border-radius: 999px; min-height: 46px; padding: 10px 22px; border: 1px solid #e8c98366;
     background: #ffffff0a; color: #f4e7c6; }
@@ -31,7 +39,7 @@
   #mode { align-self: center; min-width: 210px; min-height: 42px; }
   #mode b { font-weight: 600; color: #fff; }
   #ar { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 10px; }
-  #big { background: linear-gradient(#f6dfa4, #d6ab58); color: #1d1503; border: 0; font-weight: 650; width: min(100%, 340px);
+  #big, #open { background: linear-gradient(#f6dfa4, #d6ab58); color: #1d1503; border: 0; font-weight: 650; width: min(100%, 340px);
     box-shadow: 0 6px 28px #e8b95c40; }
   #small { border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; min-height: 36px; padding: 4px 16px; }
   #hint { margin: 12px auto 0; max-width: 32em; font-size: 14px; color: #a9c0c4; }
@@ -60,6 +68,10 @@
     <p>Právě pro tebe vznikají i s nabíjecí krabičkou. Tenhle poukaz pak vyměníš za opravdový pár.</p>
   </header>
   <div id="stage">
+    <div id="switch" role="group" aria-label="Co zobrazit">
+      <button type="button" data-show="ears" aria-pressed="true">Náušnice</button>
+      <button type="button" data-show="box" aria-pressed="false">Krabička</button>
+    </div>
     <model-viewer id="real" src="./vlocka.glb" loading="eager" reveal="auto" ar ar-modes="webxr scene-viewer quick-look" ar-scale="auto"
       interaction-prompt="none" aria-hidden="true" tabindex="-1"><span slot="ar-button"></span></model-viewer>
     <model-viewer id="view" src="./vlocka_velka.glb" poster="./poster.webp" loading="eager" alt="Pár svítících náušnic ve tvaru sněhové vločky"
@@ -67,11 +79,20 @@
       auto-rotate auto-rotate-delay="5000" rotation-per-second="14deg" interaction-prompt="none"
       camera-orbit="0deg 88deg 100%" min-camera-orbit="auto auto 60%" max-camera-orbit="auto auto 140%"
       environment-image="neutral" exposure="1" tone-mapping="aces"><span slot="ar-button"></span></model-viewer>
+    <!-- the gift box: both get their src on the first switch -->
+    <model-viewer id="boxreal" class="off" loading="eager" reveal="auto" ar ar-modes="webxr scene-viewer quick-look" ar-scale="auto"
+      interaction-prompt="none" aria-hidden="true" tabindex="-1"><span slot="ar-button"></span></model-viewer>
+    <model-viewer id="box" class="off" loading="eager" animation-name="otevrit" alt="Zelená nabíjecí krabička s průhledným okénkem a náušnicemi uvnitř"
+      camera-controls touch-action="pan-y" disable-pan interaction-prompt="none" interpolation-decay="120"
+      camera-orbit="-22deg 46deg 76%" min-camera-orbit="auto 12deg 60%" max-camera-orbit="auto 76deg 150%" camera-target="0m 0.009m 0m"
+      environment-image="neutral" exposure="1.15" tone-mapping="aces"><span slot="ar-button"></span></model-viewer>
+    <p id="caption" hidden>Takhle bude vypadat nabíjecí krabička.</p>
   </div>
   <button id="mode" type="button">Tlačítko: <b id="name" aria-live="polite">Záře</b></button>
   <div id="actions">
     <div id="ar" hidden>
       <button id="big" type="button">Zobrazit u stromečku</button>
+      <button id="open" type="button" hidden>Otevřít krabičku</button>
       <button id="small" type="button">Skutečná velikost</button>
     </div>
     <p id="hint" hidden>Zobrazení v prostoru tady nejde. Na telefonu otevři stránku v Safari nebo Chrome, náušnice si ale můžeš otáčet i tady.</p>
