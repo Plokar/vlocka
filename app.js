@@ -110,7 +110,7 @@ const offer = () => {
   hint.hidden = can !== false || boxView;
   big.hidden = boxView;
   openButton.hidden = !boxView;
-  small.hidden = !can;
+  small.hidden = !can || (boxView && !boxReal.loaded);
 };
 view.addEventListener('load', () => {
   offer();
@@ -141,7 +141,13 @@ for (const v of [view, real, boxReal]) v.addEventListener('ar-status', (e) => { 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) done(); });
 addEventListener('focus', done);
 
+const caption = document.getElementById('caption');
+const captionText = caption.textContent;
+box.addEventListener('error', () => { if (!box.loaded) caption.textContent = 'Krabičku se nepodařilo načíst. Zkus obnovit stránku.'; });
+boxReal.addEventListener('load', () => offer());
 box.addEventListener('load', async () => {
+  caption.textContent = captionText;
+  boxReal.src = './krabicka_ar.glb';
   box.pause(); // the file rests open (that frames the camera); the page starts it closed
   await box.updateComplete;
   setLid();
@@ -163,10 +169,10 @@ for (const tab of tabs) {
     view.classList.toggle('off', boxView);
     box.classList.toggle('off', !boxView);
     boxReal.classList.toggle('off', !boxView);
-    document.getElementById('caption').hidden = !boxView;
+    caption.hidden = !boxView;
     if (boxView && !box.getAttribute('src')) {
-      box.src = './krabicka.glb';
-      boxReal.src = './krabicka_ar.glb';
+      caption.textContent = 'Načítám krabičku…';
+      box.src = './krabicka.glb'; // the AR copy follows once this one is on screen
     }
     offer();
     if ((boxView ? box : view).loaded) redraw();
